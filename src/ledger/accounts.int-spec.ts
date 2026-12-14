@@ -1,6 +1,6 @@
 import { pool } from '../db/index.js';
 import { asUser, createTestUser } from '../../test/fixtures.js';
-import { createAccount, resolveAccount, updateAccount } from './accounts.js';
+import { createAccount, listAccounts, resolveAccount, updateAccount } from './accounts.js';
 
 describe('accounts', () => {
   let alice: string;
@@ -54,5 +54,14 @@ describe('accounts', () => {
     await expect(
       asUser(alice, () => createAccount({ type: 'bank', name: 'Lạ', currency: 'XYZ' })),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_CURRENCY' });
+  });
+
+  it('lists accounts with type and archived filters', async () => {
+    await asUser(alice, () => updateAccount('Tiền mặt cũ', { archived: true }));
+    const activeOnly = await asUser(alice, () => listAccounts());
+    expect(activeOnly.accounts.map((a) => a.name)).toEqual(['Vietcombank', 'Thẻ TPB']);
+
+    const withArchived = await asUser(alice, () => listAccounts({ includeArchived: true, type: 'cash' }));
+    expect(withArchived.accounts.map((a) => [a.name, a.archived])).toEqual([['Tiền mặt cũ', true]]);
   });
 });

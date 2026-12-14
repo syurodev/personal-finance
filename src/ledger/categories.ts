@@ -47,26 +47,46 @@ export async function loadCategories(options: { includeArchived?: boolean } = {}
   return options.includeArchived ? rows : rows.filter((row) => row.archivedAt === null);
 }
 
-/** Tìm danh mục đang dùng; nếu biết kind mà tên thuộc kind kia → CATEGORY_KIND_MISMATCH. */
-export async function resolveCategory(ref: string, kind?: CategoryKind): Promise<CategoryRow> {
-  const all = await loadCategories();
-  try {
-    return resolveByName(
-      all.filter((row) => !kind || row.kind === kind),
+/** Tìm danh mục đang dùng (hoặc cả đã lưu trữ nếu allowArchived); nếu biết kind mà tên thuộc kind kia → CATEGORY_KIND_MISMATCH. */
+export async function resolveCategory(
+  ref: string,
+  kind?: CategoryKind,
+  options: { allowArchived?: boolean } = {},
+): Promise<CategoryRow> {
+  const all = await loadCategories({ includeArchived: options.allowArchived });
+  const active = all.filter((row) => row.archivedAt === null);
+  const archived = all.filter((row) => row.archivedAt !== null);
+  const matchIn = (rows: CategoryRow[], filterKind: CategoryKind | undefined) =>
+    resolveByName(
+      rows.filter((row) => !filterKind || row.kind === filterKind),
       ref,
       'CATEGORY',
     );
+
+  try {
+    return matchIn(active, kind);
   } catch (error) {
-    if (!kind || !(error instanceof DomainError) || error.code !== 'CATEGORY_NOT_FOUND') throw error;
+    if (!(error instanceof DomainError) || error.code !== 'CATEGORY_NOT_FOUND') throw error;
+    if (options.allowArchived && archived.length > 0) {
+      try {
+        return matchIn(archived, kind);
+      } catch (archivedError) {
+        if (!(archivedError instanceof DomainError) || archivedError.code !== 'CATEGORY_NOT_FOUND') {
+          throw archivedError;
+        }
+      }
+    }
+    if (!kind) throw error;
     let other: CategoryRow;
     try {
-      other = resolveByName(
-        all.filter((row) => row.kind !== kind),
-        ref,
-        'CATEGORY',
-      );
+      other = matchIn(active, kind === 'expense' ? 'income' : 'expense');
     } catch {
-      throw error;
+      if (!options.allowArchived || archived.length === 0) throw error;
+      try {
+        other = matchIn(archived, kind === 'expense' ? 'income' : 'expense');
+      } catch {
+        throw error;
+      }
     }
     throw new DomainError(
       'CATEGORY_KIND_MISMATCH',
@@ -178,4 +198,13 @@ export async function ensureCategory(name: string, kind: CategoryKind): Promise<
   if (existing) return existing;
   const created = await createCategory({ name, kind });
   return (await loadCategories()).find((row) => row.id === created.id)!;
+}
+
+export async function listCategories(
+  input: { includeArchived?: boolean; kind?: CategoryKind } = {},
+): Promise<{ categories: CategoryView[] }> {
+  const rows = (await loadCategories({ includeArchived: input.includeArchived })).filter(
+    (row) => !input.kind || row.kind === input.kind,
+  );
+  return { categories: rows.map(toCategoryView) };
 }

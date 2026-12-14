@@ -10,9 +10,13 @@ Quy tắc tương thích cho MCP tool: xem spec §10 (`docs/superpowers/specs/20
 
 ### Added
 - MCP tool `lend_money` (cho mượn một lần từ một ví) và `receive_repayment` (nhận lại tiền vào ví bất kỳ, trả một phần, bỏ phần còn lại, thay khoản thu nhập ghi nhầm); bọc trên khoản vay `lend`, không đổi schema.
+- `cashflow_summary` hỗ trợ lọc theo ví (`account`), danh mục (`category`, gồm cả danh mục con) và `group_by: "subcategory"` để tách chi tiết danh mục con.
+- MCP tool `get_account_statement` (sao kê biến động số dư ví theo kỳ: đầu kỳ, thu, chi, chuyển khoản vào/ra, điều chỉnh, cuối kỳ), `get_net_worth_history` (biến động tài sản, nợ và tài sản ròng theo tháng/tuần/ngày), `get_budget_history` (lịch sử ngân sách nhiều tháng), `list_accounts`, `list_categories` (hỗ trợ lọc và xem mục đã lưu trữ), `get_settings` và `update_settings` (múi giờ, tiền tệ mặc định).
 
 ### Fixed
 - MCP: phản hồi chỉ được gửi sau khi transaction của request đã commit. Trước đây client ghi rồi đọc ngay có thể thấy số dư cũ (làm CI e2e fail ngẫu nhiên).
+- Trang `/login`: thêm `[hidden] { display: none !important; }` trong `style.css` và `disabled` cho ô `Tên` khi ở chế độ đăng nhập (trước đây `label { display: grid }` ghi đè `[hidden]` khiến ô `Tên` luôn hiện mỗi lần đăng nhập lại).
+- OAuth / Session: đặt `session.expiresIn = 365 ngày` (mặc định 7 ngày của `better-auth` trước đây làm opaque access token bị từ chối sau 7 ngày kể cả khi vừa refresh), tăng `accessTokenExpiresIn = 24 giờ`, `refreshTokenExpiresIn = 365 ngày`, và bật `refreshTokenReuseInterval = 60s` để tránh lỗi thu hồi token khi client refresh đồng thời.
 
 ### Changed
 - Hướng dẫn cho agent: thu hồi tiền cho mượn phải đi qua `record_loan_payment` (không ghi thu nhập hay chuyển khoản thường), cách khai báo khoản cho mượn một lần, và sửa ghi nhầm bằng `update_transaction`/`delete_transaction`.

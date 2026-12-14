@@ -59,3 +59,58 @@ export function previousPeriod(from: string, to: string): { from: string; to: st
 export function reviewMonth(today: string): string {
   return Number(today.slice(8, 10)) <= 7 ? addMonths(monthOf(today), -1) : monthOf(today);
 }
+
+export type HistoryInterval = 'month' | 'week' | 'day';
+export type PeriodCheckpoint = { date: string; label: string };
+
+const MAX_CHECKPOINTS = 90;
+
+/** Sinh các mốc cuối kỳ (tháng, tuần Chủ nhật, hoặc ngày) trong khoảng from..to, kẹp mốc cuối ở to. */
+export function buildCheckpoints(from: string, to: string, interval: HistoryInterval): PeriodCheckpoint[] {
+  const checkpoints: PeriodCheckpoint[] = [];
+
+  if (interval === 'month') {
+    let current = monthOf(from);
+    const end = monthOf(to);
+    while (current <= end) {
+      if (checkpoints.length >= MAX_CHECKPOINTS) {
+        throw new DomainError('VALIDATION_ERROR', `Khoảng thời gian vượt quá ${MAX_CHECKPOINTS} kỳ; hãy thu hẹp lại.`);
+      }
+      const endOfMonth = monthRange(current).to;
+      checkpoints.push({ date: endOfMonth > to ? to : endOfMonth, label: current });
+      current = addMonths(current, 1);
+    }
+    return checkpoints;
+  }
+
+  if (interval === 'week') {
+    const dayOfWeek = new Date(`${from}T00:00:00Z`).getUTCDay();
+    const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
+    let sunday = addDays(from, daysUntilSunday);
+    while (sunday < to) {
+      if (checkpoints.length >= MAX_CHECKPOINTS - 1) {
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          `Khoảng thời gian vượt quá ${MAX_CHECKPOINTS} tuần; hãy dùng interval="month" hoặc thu hẹp lại.`,
+        );
+      }
+      checkpoints.push({ date: sunday, label: sunday });
+      sunday = addDays(sunday, 7);
+    }
+    checkpoints.push({ date: to, label: to });
+    return checkpoints;
+  }
+
+  let current = from;
+  while (current <= to) {
+    if (checkpoints.length >= MAX_CHECKPOINTS) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        `Khoảng thời gian vượt quá ${MAX_CHECKPOINTS} ngày; hãy dùng interval="week" hoặc "month".`,
+      );
+    }
+    checkpoints.push({ date: current, label: current });
+    current = addDays(current, 1);
+  }
+  return checkpoints;
+}

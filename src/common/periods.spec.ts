@@ -1,6 +1,7 @@
 import {
   addDays,
   addMonths,
+  buildCheckpoints,
   daysInMonth,
   monthOf,
   monthRange,
@@ -46,5 +47,26 @@ describe('periods', () => {
   it('review month is last month during the first week, otherwise this month', () => {
     expect(reviewMonth('2026-10-05')).toBe('2026-09');
     expect(reviewMonth('2026-10-20')).toBe('2026-10');
+  });
+
+  it('builds month, week and day checkpoints clamped to `to`', () => {
+    expect(buildCheckpoints('2026-01-15', '2026-03-10', 'month')).toEqual([
+      { date: '2026-01-31', label: '2026-01' },
+      { date: '2026-02-28', label: '2026-02' },
+      { date: '2026-03-10', label: '2026-03' },
+    ]);
+    // 2026-10-01 là Thứ Năm → Chủ nhật đầu là 2026-10-04; Chủ nhật tiếp theo 2026-10-11 > 2026-10-10 nên kẹp về 2026-10-10.
+    expect(buildCheckpoints('2026-10-01', '2026-10-10', 'week')).toEqual([
+      { date: '2026-10-04', label: '2026-10-04' },
+      { date: '2026-10-10', label: '2026-10-10' },
+    ]);
+    expect(buildCheckpoints('2026-10-01', '2026-10-03', 'day')).toEqual([
+      { date: '2026-10-01', label: '2026-10-01' },
+      { date: '2026-10-02', label: '2026-10-02' },
+      { date: '2026-10-03', label: '2026-10-03' },
+    ]);
+    expect(() => buildCheckpoints('2026-01-01', '2026-05-01', 'day')).toThrow(
+      expect.objectContaining({ code: 'VALIDATION_ERROR' }),
+    );
   });
 });

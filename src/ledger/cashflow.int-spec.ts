@@ -97,4 +97,37 @@ describe('cashflowSummary', () => {
       code: 'INVALID_DATE_RANGE',
     });
   });
+
+  it('filters by account, category (including descendants) and groups by subcategory', async () => {
+    const byAccount = await asUser(alice, () =>
+      cashflowSummary({ ...october, account: 'Tiền mặt', comparePrevious: true }),
+    );
+    expect(byAccount.account).toMatchObject({ name: 'Tiền mặt' });
+    expect(byAccount.totals).toEqual([
+      { currency: 'VND', income: '0', expense: '500000', net: '-500000', savings_rate: null, count: 1 },
+    ]);
+    expect(byAccount.previous!.totals).toEqual([]);
+
+    const byCategory = await asUser(alice, () =>
+      cashflowSummary({ ...october, category: 'Ăn uống', groupBy: 'subcategory', comparePrevious: true }),
+    );
+    expect(byCategory.category).toMatchObject({ name: 'Ăn uống' });
+    expect(byCategory.totals).toEqual([
+      { currency: 'VND', income: '0', expense: '2000000', net: '-2000000', savings_rate: null, count: 2 },
+    ]);
+    expect(byCategory.groups.map((g) => [g.label, g.expense])).toEqual([
+      ['Ăn uống', '1500000'],
+      ['Ăn uống / Cà phê', '500000'],
+    ]);
+    expect(byCategory.comparison).toEqual([
+      { currency: 'VND', income_change: '0', expense_change: '-1000000', net_change: '1000000' },
+    ]);
+
+    const combined = await asUser(alice, () =>
+      cashflowSummary({ ...october, account: 'VCB', category: 'Ăn uống' }),
+    );
+    expect(combined.totals).toEqual([
+      { currency: 'VND', income: '0', expense: '1500000', net: '-1500000', savings_rate: null, count: 1 },
+    ]);
+  });
 });

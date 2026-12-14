@@ -1,11 +1,12 @@
 import { Decimal } from 'decimal.js';
 import { asc, eq, sql } from 'drizzle-orm';
 import { recordAudit } from '../audit/audit.js';
+import { parseIsoDate, todayIn } from '../common/dates.js';
 import { DomainError } from '../common/domain-error.js';
 import { requireName } from '../common/text.js';
 import { currentContext } from '../db/request-context.js';
 import { type AccountType, ledgerAccount } from '../db/schema/index.js';
-import { parseCurrency } from '../money/currency.js';
+import { type Currency, parseCurrency } from '../money/currency.js';
 import { formatAmount, parseAmount } from '../money/money.js';
 import { normalizeName } from './normalize.js';
 import { resolveByName } from './resolver.js';
@@ -120,4 +121,28 @@ export async function updateAccount(ref: string, patch: { name?: string; archive
   await recordAudit('account.update', 'ledger_account', [row!.id]);
   const balances = await accountBalances();
   return toAccountView(row!, balances.get(row!.id) ?? row!.openingBalance);
+}
+
+export async function listAccounts(
+  input: { includeArchived?: boolean; type?: AccountType; asOf?: string } = {},
+): Promise<{ as_of: string; accounts: AccountView[]; net_worth: Array<{ currency: string; total: string }> }> {
+  const settings = await getUserSettings();
+  const date = input.asOf ? parseIsoDate(input.asOf, 'as_of') : todayIn(settings.timezone);
+  const balances = await accountBalances(date);
+  const rows = (await loadAccounts({ includeArchived: input.includeArchived })).filter(
+    (row) => !input.type || row.type === input.type,
+  );
+  const accounts = rows.map((row) => toAccountView(row, balances.get(row.id) ?? row.openingBalance));
+  const totals = new Map<Currency, Decimal>();
+  for (const account of accounts) {
+    const currency = parseCurrency(account.currency);
+    totals.set(currency, (totals.get(currency) ?? new Decimal(0)).plus(account.balance));
+  }
+  return {
+    as_of: date,
+    accounts,
+    net_worth: [...totals.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([currency, total]) => ({ currency, total: formatAmount(total, currency) })),
+  };
 }
