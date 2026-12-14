@@ -3,6 +3,7 @@
 const form = document.getElementById('auth-form');
 const errorEl = document.getElementById('error');
 const nameField = document.getElementById('name-field');
+const nameInput = nameField.querySelector('input');
 const submit = document.getElementById('submit');
 const toggle = document.getElementById('toggle-mode');
 let mode = 'sign-in';
@@ -11,7 +12,9 @@ toggle.addEventListener('click', () => {
   mode = mode === 'sign-in' ? 'sign-up' : 'sign-in';
   const signUp = mode === 'sign-up';
   nameField.hidden = !signUp;
-  nameField.querySelector('input').required = signUp;
+  nameInput.disabled = !signUp;
+  nameInput.required = signUp;
+  if (!signUp) nameInput.value = '';
   submit.textContent = signUp ? 'Tạo tài khoản' : 'Đăng nhập';
   toggle.textContent = signUp ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Tạo tài khoản';
 });

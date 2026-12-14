@@ -32,4 +32,13 @@ describe('pages', () => {
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
   });
+
+  it('hides and disables the name input on initial sign-in page', async () => {
+    const [html, css] = await Promise.all([
+      fetch(`${baseUrl}/login`).then((r) => r.text()),
+      fetch(`${baseUrl}/assets/style.css`).then((r) => r.text()),
+    ]);
+    expect(css).toContain('[hidden] { display: none !important; }');
+    expect(html).toContain('<label id="name-field" hidden>Tên <input name="name" autocomplete="name" disabled /></label>');
+  });
 });
