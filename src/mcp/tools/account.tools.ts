@@ -1,12 +1,41 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { FINANCE_WRITE } from '../../auth/constants.js';
+import { FINANCE_READ, FINANCE_WRITE } from '../../auth/constants.js';
 import { ACCOUNT_TYPES } from '../../db/schema/index.js';
-import { createAccount, updateAccount } from '../../ledger/accounts.js';
+import { createAccount, listAccounts, updateAccount } from '../../ledger/accounts.js';
 import { runTool } from '../tool-kit.js';
-import { accountRef, accountView, signedAmountInput, WRITE } from './schemas.js';
+import { accountRef, accountView, dateInput, READ_ONLY, signedAmountInput, WRITE } from './schemas.js';
 
 export function registerAccountTools(server: McpServer): void {
+  server.registerTool(
+    'list_accounts',
+    {
+      title: 'Danh sách ví',
+      description:
+        'Liệt kê các ví kèm số dư tại as_of (mặc định hôm nay). Dùng include_archived=true để xem cả ví đã lưu trữ trước khi mở lại hoặc đối chiếu.',
+      inputSchema: {
+        include_archived: z.boolean().optional().describe('Mặc định false'),
+        type: z.enum(ACCOUNT_TYPES).optional().describe('Lọc theo loại ví'),
+        as_of: dateInput.optional(),
+      },
+      outputSchema: {
+        as_of: z.string(),
+        accounts: z.array(accountView),
+        net_worth: z.array(z.object({ currency: z.string(), total: z.string() })),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ include_archived, type, as_of }) =>
+      runTool(
+        FINANCE_READ,
+        () => listAccounts({ includeArchived: include_archived, type, asOf: as_of }),
+        (d) =>
+          d.accounts.length === 0
+            ? 'Không có ví nào khớp điều kiện.'
+            : `${d.accounts.length} ví tại ${d.as_of}: ${d.accounts.map((a) => `${a.name} (${a.balance} ${a.currency})`).join(', ')}.`,
+      ),
+  );
+
   server.registerTool(
     'create_account',
     {

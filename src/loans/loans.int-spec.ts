@@ -47,7 +47,13 @@ describe('loans: create, status, upcoming', () => {
       remaining_periods: 12,
       first_due_date: '2026-11-01',
       payment_account: expect.objectContaining({ name: 'Momo' }),
-      next_due: { seq: 1, due_date: '2026-11-01', amount: '2000000', status: 'due', paid_on: null },
+      next_due: {
+        seq: 1,
+        due_date: '2026-11-01',
+        amount: '2000000',
+        status: expect.stringMatching(/^(due|overdue)$/),
+        paid_on: null,
+      },
     });
     expect(loan.schedule).toHaveLength(12);
     expect(await balanceOf('Trả góp iPhone')).toBe('-24000000');

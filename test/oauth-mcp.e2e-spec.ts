@@ -47,11 +47,15 @@ describe('OAuth connect → MCP tool call', () => {
     }
   });
 
-  it('a refreshed access token keeps working', async () => {
+  it('a refreshed access token keeps working and tolerates concurrent refresh replay', async () => {
     const clientId = await registerClient(baseUrl);
     const first = await authorizeAndExchange(baseUrl, clientId, credentials);
+    expect(first.expires_in).toBe(60 * 60 * 24);
     const second = await refresh(baseUrl, clientId, first.refresh_token!);
     expect(second.access_token).not.toBe(first.access_token);
+    // Trong khoảng refreshTokenReuseInterval (60s), gọi lại refresh với token cũ không làm thu hồi cả chuỗi token.
+    const replay = await refresh(baseUrl, clientId, first.refresh_token!);
+    expect(replay.access_token).toBe(second.access_token);
 
     const client = await connectMcp(baseUrl, second.access_token);
     try {

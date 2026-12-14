@@ -1,7 +1,7 @@
 import { pool } from '../db/index.js';
 import { asUser, createTestUser } from '../../test/fixtures.js';
 import { createAccount } from './accounts.js';
-import { getBudgetStatus, setBudget } from './budgets.js';
+import { getBudgetHistory, getBudgetStatus, setBudget } from './budgets.js';
 import { createCategory } from './categories.js';
 import { deleteTransaction, recordTransactions, recordTransfer, searchTransactions } from './transactions.js';
 
@@ -107,5 +107,31 @@ describe('budgets', () => {
     const status = await asUser(bob, () => getBudgetStatus('2026-10'));
     expect(status.items).toEqual([]);
     expect(status.total).toBeNull();
+  });
+
+  it('tracks multi-month budget history for one category and overall', async () => {
+    const catHistory = await asUser(alice, () =>
+      getBudgetHistory({ fromMonth: '2026-09', toMonth: '2026-11', category: 'Ăn uống' }),
+    );
+    expect(catHistory.category).toMatchObject({ name: 'Ăn uống' });
+    expect(catHistory.months.map((m) => [m.month, m.limit, m.spent, m.status])).toEqual([
+      ['2026-09', '2500000', '3000000', 'over'],
+      ['2026-10', '2500000', '2000000', 'warning'],
+      ['2026-11', null, '0', 'none'],
+    ]);
+    expect(catHistory.summary).toMatchObject({
+      months_with_budget: 2,
+      months_over: 1,
+      months_warning: 1,
+      months_ok: 0,
+    });
+
+    const overall = await asUser(alice, () => getBudgetHistory({ fromMonth: '2026-09', toMonth: '2026-11' }));
+    // 2026-11: Ăn uống đã bỏ (null) nên ngân sách con Cà phê (400.000) được tính độc lập cùng Mua sắm (900.000) = 1.300.000.
+    expect(overall.months.map((m) => [m.month, m.limit, m.spent, m.status])).toEqual([
+      ['2026-09', '2500000', '3000000', 'over'],
+      ['2026-10', '3400000', '3000000', 'warning'],
+      ['2026-11', '1300000', '0', 'ok'],
+    ]);
   });
 });

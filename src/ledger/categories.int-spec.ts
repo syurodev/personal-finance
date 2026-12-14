@@ -4,6 +4,7 @@ import {
   categoryTree,
   createCategory,
   descendantIds,
+  listCategories,
   resolveCategory,
   seedDefaultCategories,
   updateCategory,
@@ -63,5 +64,12 @@ describe('categories', () => {
     const archived = await asUser(alice, () => updateCategory('Cafe', { archived: true }));
     expect(archived.archived).toBe(true);
     await expect(asUser(alice, () => resolveCategory('Cafe'))).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND' });
+    const resolvedArchived = await asUser(alice, () => resolveCategory('Cafe', undefined, { allowArchived: true }));
+    expect(resolvedArchived.name).toBe('Cafe');
+
+    const activeIncome = await asUser(alice, () => listCategories({ kind: 'income' }));
+    expect(activeIncome.categories.every((c) => c.kind === 'income' && !c.archived)).toBe(true);
+    const allCategories = await asUser(alice, () => listCategories({ includeArchived: true }));
+    expect(allCategories.categories.some((c) => c.name === 'Cafe' && c.archived)).toBe(true);
   });
 });

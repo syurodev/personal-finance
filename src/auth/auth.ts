@@ -25,8 +25,10 @@ export const oauthProviderPlugin = oauthProvider({
   clientRegistrationDefaultApplicationType: 'infer',
   resources: [{ identifier: mcpResource, name: 'Personal Finance MCP' }],
   clientRegistrationDefaultResources: [mcpResource],
-  accessTokenExpiresIn: 60 * 60,
-  refreshTokenExpiresIn: 60 * 60 * 24 * 90,
+  accessTokenExpiresIn: 60 * 60 * 24,
+  refreshTokenExpiresIn: 60 * 60 * 24 * 365,
+  // Cho phép replay trong 60s khi client (Claude/ChatGPT) gửi trùng/song song yêu cầu refresh token.
+  refreshTokenReuseInterval: 60,
   // Claude/ChatGPT gọi từ IP dùng chung: nới giới hạn mặc định (register 5/phút, token 20/phút).
   rateLimit: {
     register: { window: 60, max: 30 },
@@ -40,6 +42,12 @@ export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: 'pg', schema: authSchema }),
   emailAndPassword: { enabled: true },
+  // oauth-provider kiểm tra session.expiresAt khi xác thực opaque access token (kể cả token vừa refresh);
+  // mặc định 7 ngày của better-auth sẽ làm token hỏng sau 7 ngày dù refresh token còn hạn.
+  session: {
+    expiresIn: 60 * 60 * 24 * 365,
+    updateAge: 60 * 60 * 24,
+  },
   user: {
     additionalFields: {
       baseCurrency: { type: 'string', required: false, defaultValue: 'VND', input: false },

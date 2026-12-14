@@ -1,12 +1,35 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { FINANCE_WRITE } from '../../auth/constants.js';
+import { FINANCE_READ, FINANCE_WRITE } from '../../auth/constants.js';
 import { CATEGORY_KINDS } from '../../db/schema/index.js';
-import { createCategory, updateCategory } from '../../ledger/categories.js';
+import { createCategory, listCategories, updateCategory } from '../../ledger/categories.js';
 import { runTool } from '../tool-kit.js';
-import { categoryRef, categoryView, WRITE } from './schemas.js';
+import { categoryRef, categoryView, READ_ONLY, WRITE } from './schemas.js';
 
 export function registerCategoryTools(server: McpServer): void {
+  server.registerTool(
+    'list_categories',
+    {
+      title: 'Danh sách danh mục',
+      description:
+        'Liệt kê danh mục thu/chi (dạng phẳng kèm parent_id và archived). Dùng include_archived=true để xem cả danh mục đã lưu trữ.',
+      inputSchema: {
+        include_archived: z.boolean().optional().describe('Mặc định false'),
+        kind: z.enum(CATEGORY_KINDS).optional().describe('Lọc theo expense hoặc income'),
+      },
+      outputSchema: {
+        categories: z.array(categoryView),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ include_archived, kind }) =>
+      runTool(
+        FINANCE_READ,
+        () => listCategories({ includeArchived: include_archived, kind }),
+        (d) => `Có ${d.categories.length} danh mục.`,
+      ),
+  );
+
   server.registerTool(
     'create_category',
     {

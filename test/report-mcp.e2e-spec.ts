@@ -103,6 +103,64 @@ describe('budgets and reports over MCP', () => {
       ['2026-09', '3500000'],
       ['2026-10', '3000000'],
     ]);
+
+    const byFood = await callOk(client, 'cashflow_summary', {
+      from: '2026-10-01',
+      to: '2026-10-31',
+      category: 'Ăn uống',
+      group_by: 'subcategory',
+    });
+    expect(byFood.category).toMatchObject({ name: 'Ăn uống' });
+    expect(byFood.totals).toEqual([
+      { currency: 'VND', income: '0', expense: '2000000', net: '-2000000', savings_rate: null, count: 2 },
+    ]);
+    expect(byFood.groups.map((g: any) => [g.label, g.expense])).toEqual([
+      ['Ăn uống', '1500000'],
+      ['Ăn uống / Cà phê', '500000'],
+    ]);
+
+    const vcbStatement = await callOk(client, 'get_account_statement', {
+      account: 'VCB',
+      from: '2026-10-01',
+      to: '2026-10-31',
+    });
+    expect(vcbStatement).toMatchObject({
+      opening_balance: '16500000',
+      income: '25000000',
+      expense: '3000000',
+      transfer_out: '1000000',
+      closing_balance: '37500000',
+    });
+
+    const netWorthHistory = await callOk(client, 'get_net_worth_history', {
+      from: '2026-09-01',
+      to: '2026-10-31',
+      interval: 'month',
+    });
+    expect(netWorthHistory.points.map((p: any) => [p.label, p.by_currency[0].net_worth])).toEqual([
+      ['2026-09', '16500000'],
+      ['2026-10', '38500000'],
+    ]);
+
+    const budgetHistory = await callOk(client, 'get_budget_history', {
+      from_month: '2026-09',
+      to_month: '2026-10',
+      category: 'Ăn uống',
+    });
+    expect(budgetHistory.months.map((m: any) => [m.month, m.status])).toEqual([
+      ['2026-09', 'over'],
+      ['2026-10', 'warning'],
+    ]);
+
+    const accounts = await callOk(client, 'list_accounts');
+    expect(accounts.accounts.map((a: any) => a.name)).toEqual(['VCB', 'Tiền mặt']);
+
+    const categories = await callOk(client, 'list_categories', { kind: 'expense' });
+    expect(categories.categories.some((c: any) => c.name === 'Cà phê')).toBe(true);
+
+    const updatedSettings = await callOk(client, 'update_settings', { timezone: 'Asia/Tokyo' });
+    expect(updatedSettings.timezone).toBe('Asia/Tokyo');
+    expect((await callOk(client, 'get_settings')).timezone).toBe('Asia/Tokyo');
   });
 
   it('offers the month-end review prompt', async () => {
