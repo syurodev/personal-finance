@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FINANCE_READ, FINANCE_WRITE } from '../../auth/constants.js';
 import { TRANSACTION_KINDS } from '../../db/schema/index.js';
 import {
+  bulkUpdateTransactions,
   deleteTransaction,
   recordTransactions,
   recordTransfer,
@@ -139,6 +140,33 @@ export function registerTransactionTools(server: McpServer): void {
   );
 
   server.registerTool(
+    'bulk_update_transactions',
+    {
+      title: 'Sửa nhiều giao dịch',
+      description:
+        'Sửa hàng loạt 1–100 giao dịch thu/chi thường theo danh sách id (lấy từ search_transactions), ví dụ chuyển nhiều giao dịch sang danh mục hoặc ví khác. Chỉ truyền trường cần đổi; null để xoá category/merchant/note. Không áp dụng cho chuyển khoản/điều chỉnh.',
+      inputSchema: {
+        ids: z.array(z.string()).min(1).max(100),
+        category: categoryRef.nullable().optional(),
+        account: accountRef.optional(),
+        merchant: z.string().nullable().optional(),
+        note: z.string().nullable().optional(),
+      },
+      outputSchema: {
+        updated_count: z.number(),
+        transactions: z.array(transactionView),
+      },
+      annotations: WRITE,
+    },
+    async ({ ids, ...rest }) =>
+      runTool(
+        FINANCE_WRITE,
+        () => bulkUpdateTransactions(ids, rest),
+        (d) => `Đã sửa ${d.updated_count} giao dịch.`,
+      ),
+  );
+
+  server.registerTool(
     'delete_transaction',
     {
       title: 'Xoá giao dịch',
@@ -164,12 +192,16 @@ export function registerTransactionTools(server: McpServer): void {
     {
       title: 'Tìm giao dịch',
       description:
-        'Tìm và liệt kê giao dịch theo khoảng ngày, ví, danh mục (gồm danh mục con), loại, khoảng số tiền, từ khoá (không dấu) trong mô tả/merchant/ghi chú. Dùng sort=amount_desc + limit cho "khoản chi lớn nhất". totals là tổng của toàn bộ kết quả, không chỉ trang hiện tại.',
+        'Tìm và liệt kê giao dịch theo khoảng ngày, ví, danh mục (gồm danh mục con), uncategorized=true (chưa gắn danh mục), loại, khoảng số tiền, từ khoá (không dấu) trong mô tả/merchant/ghi chú. Dùng sort=amount_desc + limit cho "khoản chi lớn nhất". totals là tổng của toàn bộ kết quả, không chỉ trang hiện tại.',
       inputSchema: {
         from: dateInput.optional(),
         to: dateInput.optional(),
         account: accountRef.optional(),
         category: categoryRef.optional(),
+        uncategorized: z
+          .boolean()
+          .optional()
+          .describe('Chỉ lấy giao dịch thu/chi chưa gắn danh mục (bỏ qua chuyển khoản, điều chỉnh)'),
         type: entryType.optional().describe('Chỉ khoản thu hoặc chi thường (bỏ qua chuyển khoản, điều chỉnh)'),
         kind: z.enum(TRANSACTION_KINDS).optional(),
         min_amount: z.string().optional(),
@@ -197,6 +229,7 @@ export function registerTransactionTools(server: McpServer): void {
             to: a.to,
             account: a.account,
             category: a.category,
+            uncategorized: a.uncategorized,
             type: a.type,
             kind: a.kind,
             minAmount: a.min_amount,

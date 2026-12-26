@@ -3,7 +3,7 @@ import { ToolError, toolError, toolResult } from './tool-kit.js';
 describe('tool-kit', () => {
   it('toolResult returns text summary plus structured content', () => {
     expect(toolResult({ a: 1 }, 'xong')).toEqual({
-      content: [{ type: 'text', text: 'xong' }],
+      content: [{ type: 'text', text: 'xong\n{"a":1}' }],
       structuredContent: { a: 1 },
     });
   });
