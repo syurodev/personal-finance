@@ -182,9 +182,9 @@ describe('transactions', () => {
     );
     const ids = added.created.map((t) => t.id);
 
-    const moved = await asUser(alice, () => bulkUpdateTransactions(ids, { category: 'di chuyen' }));
+    const moved = await asUser(alice, () => bulkUpdateTransactions(ids, { category: 'di lai' }));
     expect(moved.updated_count).toBe(2);
-    expect(moved.transactions.every((t) => t.category?.name === 'Di chuyển')).toBe(true);
+    expect(moved.transactions.every((t) => t.category?.name === 'Đi lại')).toBe(true);
 
     const cleared = await asUser(alice, () => bulkUpdateTransactions(ids, { category: null }));
     expect(cleared.updated_count).toBe(2);
@@ -192,7 +192,7 @@ describe('transactions', () => {
 
     const income = (await asUser(alice, () => searchTransactions({ type: 'income' }))).items[0]!;
     await expect(
-      asUser(alice, () => bulkUpdateTransactions([ids[0]!, income.id], { category: 'di chuyen' })),
+      asUser(alice, () => bulkUpdateTransactions([ids[0]!, income.id], { category: 'di lai' })),
     ).rejects.toMatchObject({ code: 'CATEGORY_KIND_MISMATCH' });
 
     const transfer = (await asUser(alice, () => searchTransactions({ kind: 'transfer' }))).items[0]!;
