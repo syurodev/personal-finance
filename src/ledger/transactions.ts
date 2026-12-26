@@ -299,6 +299,80 @@ export async function updateTransaction(id: string, patch: TransactionPatch): Pr
   return { transactions: await toViews([next!]) };
 }
 
+export type BulkTransactionPatch = {
+  account?: string;
+  category?: string | null;
+  merchant?: string | null;
+  note?: string | null;
+};
+
+export async function bulkUpdateTransactions(
+  ids: readonly string[],
+  patch: BulkTransactionPatch,
+): Promise<{ updated_count: number; transactions: TransactionView[] }> {
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length < 1 || uniqueIds.length > 100) {
+    throw new DomainError('VALIDATION_ERROR', 'Mỗi lần sửa hàng loạt từ 1 đến 100 giao dịch.');
+  }
+  const provided = (Object.keys(patch) as Array<keyof BulkTransactionPatch>).filter((key) => patch[key] !== undefined);
+  if (provided.length === 0) throw new DomainError('VALIDATION_ERROR', 'Không có trường nào để sửa.');
+  for (const id of uniqueIds) {
+    if (!isUuid(id)) throw notFound(id);
+  }
+
+  const { tx } = currentContext();
+  const rows = await tx
+    .select()
+    .from(ledgerTransaction)
+    .where(and(inArray(ledgerTransaction.id, uniqueIds), isNull(ledgerTransaction.deletedAt)));
+  const foundIds = new Set(rows.map((r) => r.id));
+  const missingId = uniqueIds.find((id) => !foundIds.has(id));
+  if (missingId) throw notFound(missingId);
+
+  const nonStandard = rows.filter((r) => r.kind !== 'standard');
+  if (nonStandard.length > 0) {
+    throw new DomainError(
+      'VALIDATION_ERROR',
+      'Chỉ hỗ trợ sửa hàng loạt cho giao dịch thu/chi thường (không áp dụng cho chuyển khoản/điều chỉnh).',
+      { non_standard_ids: nonStandard.map((r) => r.id) },
+    );
+  }
+
+  const changes: Partial<NewTransaction> = {};
+  if (patch.merchant !== undefined) changes.merchant = cleanText(patch.merchant, 'merchant', 200);
+  if (patch.note !== undefined) changes.note = cleanText(patch.note, 'note');
+  if (patch.account !== undefined) {
+    const account = await resolveAccount(patch.account);
+    const currency = parseCurrency(account.currency);
+    for (const row of rows) {
+      parseAmount(new Decimal(row.amount).abs().toFixed(), currency);
+    }
+    changes.accountId = account.id;
+    changes.currency = currency;
+  }
+  if (patch.category === null) {
+    changes.categoryId = null;
+  } else if (patch.category !== undefined) {
+    const types = new Set<EntryType>(rows.map((r) => (new Decimal(r.amount).isNegative() ? 'expense' : 'income')));
+    if (types.size > 1) {
+      throw new DomainError(
+        'CATEGORY_KIND_MISMATCH',
+        'Không thể gắn cùng một danh mục cho cả khoản thu và khoản chi.',
+      );
+    }
+    const [onlyType] = types;
+    changes.categoryId = (await resolveCategory(patch.category, onlyType)).id;
+  }
+
+  const updated = await tx
+    .update(ledgerTransaction)
+    .set(changes)
+    .where(inArray(ledgerTransaction.id, uniqueIds))
+    .returning();
+  await recordAudit('transaction.bulk_update', 'ledger_transaction', updated.map((r) => r.id));
+  return { updated_count: updated.length, transactions: await toViews(updated) };
+}
+
 export async function deleteTransaction(
   id: string,
   restore = false,
@@ -326,6 +400,7 @@ export type SearchFilters = {
   to?: string;
   account?: string;
   category?: string;
+  uncategorized?: boolean;
   type?: EntryType;
   kind?: TransactionKind;
   minAmount?: string;
@@ -376,8 +451,15 @@ export async function searchTransactions(filters: SearchFilters): Promise<Search
   if (filters.account) {
     conditions.push(eq(t.accountId, (await resolveAccount(filters.account, { allowArchived: true })).id));
   }
+  if (filters.uncategorized && filters.category) {
+    throw new DomainError('VALIDATION_ERROR', 'Không thể dùng đồng thời uncategorized và category.');
+  }
   if (filters.category) {
     conditions.push(inArray(t.categoryId, await descendantIds((await resolveCategory(filters.category)).id)));
+  }
+  if (filters.uncategorized) {
+    conditions.push(isNull(t.categoryId));
+    if (!filters.kind) conditions.push(eq(t.kind, 'standard'));
   }
   if (filters.type) {
     conditions.push(eq(t.kind, 'standard'));

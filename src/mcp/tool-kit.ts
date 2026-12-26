@@ -17,7 +17,10 @@ export function requireScope(scope: string): void {
 }
 
 export function toolResult(data: Record<string, unknown>, summary: string): CallToolResult {
-  return { content: [{ type: 'text', text: summary }], structuredContent: data };
+  return {
+    content: [{ type: 'text', text: `${summary}\n${JSON.stringify(data)}` }],
+    structuredContent: data,
+  };
 }
 
 /**

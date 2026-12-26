@@ -2,6 +2,7 @@ import { pool } from '../db/index.js';
 import { asUser, createTestUser } from '../../test/fixtures.js';
 import { createAccount } from './accounts.js';
 import {
+  bulkUpdateTransactions,
   deleteTransaction,
   reconcileAccount,
   recordTransactions,
@@ -152,5 +153,51 @@ describe('transactions', () => {
     expect(result.adjustment).toMatchObject({ kind: 'adjustment', type: 'adjustment', signed_amount: '85000' });
     const again = await asUser(alice, () => reconcileAccount({ account: 'momo', actualBalance: '500000' }));
     expect(again.adjustment).toBeNull();
+  });
+
+  it('filters uncategorized standard transactions and rejects conflicting category filter', async () => {
+    await expect(
+      asUser(alice, () => searchTransactions({ uncategorized: true, category: 'an uong' })),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    const before = await asUser(alice, () => searchTransactions({ uncategorized: true }));
+    expect(before.items.every((t) => t.kind === 'standard' && t.category === null)).toBe(true);
+
+    const added = await asUser(alice, () =>
+      recordTransactions([
+        { amount: '20000', type: 'expense', account: 'tien mat', occurredOn: '2026-10-05', description: 'Gửi xe' },
+      ]),
+    );
+    const after = await asUser(alice, () => searchTransactions({ uncategorized: true }));
+    expect(after.total_count).toBe(before.total_count + 1);
+    expect(after.items.map((t) => t.id)).toContain(added.created[0]!.id);
+  });
+
+  it('bulk updates category, clears category, and validates mixed types and non-standard rows', async () => {
+    const added = await asUser(alice, () =>
+      recordTransactions([
+        { amount: '35000', type: 'expense', account: 'tien mat', occurredOn: '2026-10-06', description: 'GrabBike 1' },
+        { amount: '45000', type: 'expense', account: 'tien mat', occurredOn: '2026-10-06', description: 'GrabBike 2' },
+      ]),
+    );
+    const ids = added.created.map((t) => t.id);
+
+    const moved = await asUser(alice, () => bulkUpdateTransactions(ids, { category: 'di lai' }));
+    expect(moved.updated_count).toBe(2);
+    expect(moved.transactions.every((t) => t.category?.name === 'Đi lại')).toBe(true);
+
+    const cleared = await asUser(alice, () => bulkUpdateTransactions(ids, { category: null }));
+    expect(cleared.updated_count).toBe(2);
+    expect(cleared.transactions.every((t) => t.category === null)).toBe(true);
+
+    const income = (await asUser(alice, () => searchTransactions({ type: 'income' }))).items[0]!;
+    await expect(
+      asUser(alice, () => bulkUpdateTransactions([ids[0]!, income.id], { category: 'di lai' })),
+    ).rejects.toMatchObject({ code: 'CATEGORY_KIND_MISMATCH' });
+
+    const transfer = (await asUser(alice, () => searchTransactions({ kind: 'transfer' }))).items[0]!;
+    await expect(
+      asUser(alice, () => bulkUpdateTransactions([ids[0]!, transfer.id], { note: 'batch' })),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 });

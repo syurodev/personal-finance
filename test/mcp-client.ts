@@ -47,6 +47,7 @@ export const ALL_TOOLS = [
   'record_transactions',
   'record_transfer',
   'update_transaction',
+  'bulk_update_transactions',
   'delete_transaction',
   'search_transactions',
   'reconcile_account',
